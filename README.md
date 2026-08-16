@@ -164,7 +164,9 @@ New or reset setups are warmed in bounded batches (`SCANNER_WARMUP_BATCH_SIZE`, 
 so a large bulk import cannot exhaust a single Worker invocation. Deferred setups remain queued
 and are initialized automatically by subsequent cycles without emitting historical alerts.
 An explicitly forced cycle may complete this silent warm-up outside RTH; stale historical bars
-remain forbidden for every already-initialized setup.
+may advance an already-initialized indicator silently, but they cannot create signals or leave a
+pending stale sequence. The signal freshness threshold is controlled by `STALE_THRESHOLD_MIN`
+and defaults to `10` minutes.
 The enabled watchlist limit is controlled by `SCANNER_SETUP_LIMIT` and defaults to `120`.
 The PBA entry risk limit is controlled by `SCANNER_PBA_MAX_RISK_PCT` and defaults to `1.25`.
 

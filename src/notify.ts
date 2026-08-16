@@ -51,6 +51,7 @@ export async function sendTelegram(
         method: "POST",
         headers: { "content-type": "application/json" },
         body,
+        signal: AbortSignal.timeout(20_000),
       });
       const raw = await response.text();
       let payload: { ok?: boolean; description?: string } = {};
@@ -166,4 +167,3 @@ export async function recoverPendingDeliveries(
   }
   return recovered;
 }
-

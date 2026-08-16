@@ -74,3 +74,11 @@ recovery close above the prior bar high, a close in the upper 35% of the trigger
 distance to the base low no greater than `SCANNER_PBA_MAX_RISK_PCT` (default 1.25%). The base low,
 risk per share and risk percentage are included in the alert. EMA6/EMA20 remains a follow-up
 confirmation and is always reported when a PBA early alert was already delivered.
+
+## D12. Stale bars advance state silently
+
+The recursive indicator must consume every eligible closed bar after the persisted cursor, even
+when a cycle is delayed. However, a bar more than `STALE_THRESHOLD_MIN` minutes old (default 10)
+cannot emit an event or update `lastAlertAt`. Negative state transitions still apply, and any
+pending sequence anchored to stale data is discarded after the batch. This preserves EMA/MACD
+continuity without replaying historical alerts.

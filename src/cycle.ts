@@ -74,18 +74,18 @@ async function commitSummary(
   };
 }
 
-function fetchStart(active: ScannerSetup[], now: Date, lookbackDays: number): Date {
+export function fetchStart(active: ScannerSetup[], now: Date, lookbackDays: number): Date {
+  const floor = now.getTime() - lookbackDays * 86_400_000;
   if (active.some((setup) => !setup.state.indicator.initialized)) {
-    return new Date(now.getTime() - lookbackDays * 86_400_000);
+    return new Date(floor);
   }
   const timestamps = active
     .map((setup) => setup.state.indicator.lastBarTs)
     .filter((value): value is string => Boolean(value))
     .map((value) => new Date(value).getTime())
     .filter(Number.isFinite);
-  return timestamps.length
-    ? new Date(Math.min(...timestamps))
-    : new Date(now.getTime() - lookbackDays * 86_400_000);
+  if (!timestamps.length) return new Date(floor);
+  return new Date(Math.max(floor, Math.min(...timestamps)));
 }
 
 export interface CycleSetupSelection {
@@ -200,7 +200,7 @@ export async function runCycle(
   const staleMinutes = integerSetting(
     "STALE_THRESHOLD_MIN",
     env.STALE_THRESHOLD_MIN,
-    15,
+    10,
     10,
     60,
   );
@@ -242,7 +242,14 @@ export async function runCycle(
       );
       continue;
     }
-    const processed = processClosedBars(setup, bars, now, minQuality, pbaMaxRiskPct);
+    const processed = processClosedBars(
+      setup,
+      bars,
+      now,
+      minQuality,
+      pbaMaxRiskPct,
+      staleMinutes,
+    );
     replacements.set(setup.id, processed.setup);
     summary.barsProcessed += processed.barsProcessed;
     if (processed.primed) summary.primed += 1;

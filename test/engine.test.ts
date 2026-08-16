@@ -84,6 +84,7 @@ describe("620 state machine", () => {
     expect(events[1].message).toContain("2 vela(s) después");
     expect(current.state.phase).toBe("confirmed");
     expect(current.state.triggerCount).toBe(1);
+    expect(current.state.lastAlertAt).toBe(events[1].barTsUtc);
   });
 
   it("does not process the same closed bar twice", () => {
@@ -128,5 +129,28 @@ describe("620 state machine", () => {
     expect(current.state.earlyAlertSent).toBe(false);
     expect(current.state.lastAlertAt).toBeNull();
     expect(current.state.detail).toContain("PBA early alert filtered");
+  });
+
+  it("advances stale bars without emitting or preserving a stale sequence", () => {
+    const primed = processClosedBars(
+      setup(),
+      bars(Array(60).fill(100)),
+      new Date("2026-08-11T18:30:00Z"),
+    ).setup;
+    const delayedBars = bars([99, 99, 99, 99.2, 99.4, 99.6, 99.8, 100, 100.2], 60);
+    const delayed = processClosedBars(
+      primed,
+      delayedBars,
+      new Date("2026-08-12T14:30:00Z"),
+      1,
+      1.25,
+      10,
+    );
+
+    expect(delayed.events).toEqual([]);
+    expect(delayed.barsProcessed).toBe(9);
+    expect(delayed.setup.state.indicator.lastBarTs).toBe(delayedBars.at(-1)?.ts);
+    expect(delayed.setup.state.phase).toBe("waiting_macd");
+    expect(delayed.setup.state.lastAlertAt).toBeNull();
   });
 });

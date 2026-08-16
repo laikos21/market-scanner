@@ -19,7 +19,9 @@ An EMA cross that happened before the MACD cross does not count as confirmation.
 
 ## Reliability rules
 
-- Never evaluate an open or stale bar.
+- Never emit or evaluate a trading signal from an open or stale bar. Stale closed bars may
+  advance recursive indicator state silently, but they must not create events or seal alert
+  timestamps.
 - Historical warm-up must never emit a notification.
 - Persist state and event in one D1 batch before Telegram delivery.
 - Never automatically retry a dead letter after the bounded immediate attempts.
@@ -34,4 +36,3 @@ npm run check
 
 Tests are offline. Any test that depends on the current date or live credentials is broken.
 Code and comments are in English; user-facing UI and Telegram messages are in Spanish.
-

@@ -41,6 +41,19 @@ function contextLine(setup: ScannerSetup): string[] {
   return setup.note ? [`Contexto: ${setup.note}`] : [];
 }
 
+function barCloseTs(bar: Bar): string {
+  return new Date(new Date(bar.ts).getTime() + 5 * 60_000).toISOString();
+}
+
+function barAgeMinutes(ts: string, now: Date): number {
+  return (now.getTime() - new Date(ts).getTime()) / 60_000;
+}
+
+function isFreshSignalBar(ts: string, now: Date, maxAgeMinutes: number): boolean {
+  const ageMinutes = barAgeMinutes(ts, now);
+  return Number.isFinite(ageMinutes) && ageMinutes >= 0 && ageMinutes <= maxAgeMinutes;
+}
+
 function qualityLine(quality: SignalQuality): string {
   const readiness = quality.ready ? "" : " · historial calentando";
   return `Calidad ${quality.grade} (${quality.score}/4)${readiness}: ${quality.summary}`;
@@ -108,7 +121,7 @@ function earlyEvent(
       `EMA6: ${number(indicator.ema6)} | EMA20: ${number(indicator.ema20)}`,
       ...pbaRiskLines(pba),
       qualityLine(quality),
-      `Vela cerrada: ${formatArgentina(bar.ts)}`,
+      `Vela cerrada: ${formatArgentina(barCloseTs(bar))}`,
       ...contextLine(setup),
       "",
       `Esperando confirmación durante ${setup.confirmationWindowBars} velas.`,
@@ -147,7 +160,7 @@ function confirmedEvent(
       sameBar
         ? "Confirmación: ambos cruces ocurrieron en la misma vela"
         : `Confirmación: ${elapsed} vela(s) después del MACD cross`,
-      `Vela cerrada: ${formatArgentina(bar.ts)}`,
+      `Vela cerrada: ${formatArgentina(barCloseTs(bar))}`,
       ...contextLine(setup),
     ].join("\n"),
   };
@@ -166,12 +179,17 @@ export function processClosedBars(
   now = new Date(),
   minQuality = 0,
   pbaMaxRiskPct = 1.25,
+  maxSignalAgeMinutes = Number.POSITIVE_INFINITY,
 ): ProcessResult {
   const setup = structuredClone(source);
   const events: EventDraft[] = [];
   let barsProcessed = 0;
   let primed = false;
   const primingBatch = !setup.state.indicator.initialized;
+  let staleSequence =
+    setup.state.phase === "waiting_ema" &&
+    setup.state.macdCrossBarTs !== null &&
+    !isFreshSignalBar(setup.state.macdCrossBarTs, now, maxSignalAgeMinutes);
   const ordered = [...bars]
     .filter((bar) =>
       !setup.state.indicator.lastBarTs ||
@@ -190,6 +208,7 @@ export function processClosedBars(
     setup.state.indicator = step.current;
     const quality = evaluateSignalQuality(setup.state.indicator, bar);
     const pba = evaluatePbaEntry(setup.state.indicator, bar, pbaMaxRiskPct);
+    const canAlertOnBar = isFreshSignalBar(bar.ts, now, maxSignalAgeMinutes);
     setup.state.lastEvalAt = now.toISOString();
     setup.state.status = "ok";
     barsProcessed += 1;
@@ -216,22 +235,26 @@ export function processClosedBars(
       if (step.bullishEmaCross) {
         setup.state.confirmationBarsElapsed += 1;
         setup.state.phase = "confirmed";
-        setup.state.triggerCount += 1;
+        const sequenceCanAlert = canAlertOnBar && !staleSequence;
+        if (sequenceCanAlert) setup.state.triggerCount += 1;
         const accepted =
           setup.state.earlyAlertSent === true || !quality.ready || quality.score >= minQuality;
-        if (accepted) setup.state.lastAlertAt = now.toISOString();
+        if (accepted && sequenceCanAlert) setup.state.lastAlertAt = bar.ts;
         setup.state.detail = accepted
           ? setup.state.earlyAlertSent === true
             ? `PBA 620 confirmed after low-risk entry · quality ${quality.grade}`
             : `620 confirmed · quality ${quality.grade}`
           : `620 confirmed but alert filtered by quality ${quality.grade} (${quality.score}/${4})`;
-        if (accepted) events.push(confirmedEvent(setup, bar, now, false, quality, null));
+        if (accepted && sequenceCanAlert) {
+          events.push(confirmedEvent(setup, bar, now, false, quality, null));
+        }
         continue;
       }
       if (step.bearishMacdCross) {
         setup.state.phase = "waiting_macd";
         setup.state.detail = "MACD cross invalidated before EMA confirmation";
         clearPendingSequence(setup);
+        staleSequence = false;
         continue;
       }
       setup.state.confirmationBarsElapsed += 1;
@@ -240,6 +263,7 @@ export function processClosedBars(
         setup.state.detail =
           `confirmation expired after ${setup.confirmationWindowBars} bars`;
         clearPendingSequence(setup);
+        staleSequence = false;
       }
       continue;
     }
@@ -257,15 +281,19 @@ export function processClosedBars(
         setup.state.macdCrossRiskPct = pba.riskPct;
         setup.state.earlyAlertSent = false;
         setup.state.confirmationBarsElapsed = 0;
-        setup.state.triggerCount += 1;
+        const sequenceCanAlert = canAlertOnBar && !staleSequence;
+        if (sequenceCanAlert) setup.state.triggerCount += 1;
         const accepted = pba.eligible || !quality.ready || quality.score >= minQuality;
-        if (accepted) setup.state.lastAlertAt = now.toISOString();
+        if (accepted && sequenceCanAlert) setup.state.lastAlertAt = bar.ts;
         setup.state.detail = accepted
           ? pba.eligible
             ? `PBA 620 confirmed in one bar · risk ${pba.riskPct?.toFixed(2)}%`
             : `620 confirmed in one bar · quality ${quality.grade}`
           : `620 confirmed in one bar but alert filtered by quality ${quality.grade} (${quality.score}/${4})`;
-        if (accepted) events.push(confirmedEvent(setup, bar, now, true, quality, pba));
+        if (accepted && sequenceCanAlert) {
+          events.push(confirmedEvent(setup, bar, now, true, quality, pba));
+        }
+        if (!canAlertOnBar) staleSequence = true;
       } else if (setup.state.indicator.ema6! <= setup.state.indicator.ema20!) {
         setup.state.phase = "waiting_ema";
         setup.state.macdCrossBarTs = bar.ts;
@@ -273,13 +301,15 @@ export function processClosedBars(
         setup.state.macdCrossBaseLow = pba.baseLow;
         setup.state.macdCrossRiskPct = pba.riskPct;
         setup.state.confirmationBarsElapsed = 0;
+        const sequenceCanAlert = canAlertOnBar && !staleSequence;
         const accepted = pba.eligible;
-        setup.state.earlyAlertSent = accepted;
-        if (accepted) setup.state.lastAlertAt = now.toISOString();
+        setup.state.earlyAlertSent = accepted && sequenceCanAlert;
+        if (accepted && sequenceCanAlert) setup.state.lastAlertAt = bar.ts;
         setup.state.detail = accepted
           ? `PBA low-risk cross; waiting for EMA6/EMA20 confirmation · risk ${pba.riskPct?.toFixed(2)}%`
           : `bullish MACD cross; PBA early alert filtered: ${pba.summary}`;
-        if (accepted) events.push(earlyEvent(setup, bar, now, quality, pba));
+        if (accepted && sequenceCanAlert) events.push(earlyEvent(setup, bar, now, quality, pba));
+        if (!canAlertOnBar) staleSequence = true;
       } else {
         setup.state.detail =
           "bullish MACD cross ignored because EMA6 was already above EMA20";
@@ -287,6 +317,15 @@ export function processClosedBars(
     } else {
       setup.state.detail = "waiting for a new bullish MACD cross";
     }
+  }
+
+  if (
+    staleSequence &&
+    (setup.state.phase === "waiting_ema" || setup.state.phase === "confirmed")
+  ) {
+    setup.state.phase = "waiting_macd";
+    setup.state.detail = "stale 620 sequence discarded; waiting for a new bullish MACD cross";
+    clearPendingSequence(setup);
   }
 
   if (primingBatch && setup.state.indicator.samples >= MIN_WARMUP_BARS) {
