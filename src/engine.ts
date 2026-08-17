@@ -33,14 +33,6 @@ export function emptyRuntimeState(): SetupRuntimeState {
   };
 }
 
-function number(value: number | null): string {
-  return value === null ? "n/a" : value.toFixed(4);
-}
-
-function contextLine(setup: ScannerSetup): string[] {
-  return setup.note ? [`Contexto: ${setup.note}`] : [];
-}
-
 function barCloseTs(bar: Bar): string {
   return new Date(new Date(bar.ts).getTime() + 5 * 60_000).toISOString();
 }
@@ -54,29 +46,45 @@ function isFreshSignalBar(ts: string, now: Date, maxAgeMinutes: number): boolean
   return Number.isFinite(ageMinutes) && ageMinutes >= 0 && ageMinutes <= maxAgeMinutes;
 }
 
-function qualityLine(quality: SignalQuality): string {
-  const readiness = quality.ready ? "" : " · historial calentando";
-  return `Calidad ${quality.grade} (${quality.score}/4)${readiness}: ${quality.summary}`;
+function qualityIcon(quality: SignalQuality): string {
+  return quality.grade === "A" ? "🟢" : quality.grade === "B" ? "🟡" : "🔴";
 }
 
-function pbaRiskLines(pba: PbaEntryQuality): string[] {
-  if (pba.baseLow === null || pba.riskPerShare === null || pba.riskPct === null) {
-    return [`PBA low-risk: ${pba.summary}`];
-  }
+function qualityLines(quality: SignalQuality): string[] {
+  const readiness = quality.ready ? "" : " · historial calentando";
   return [
-    `Base low: ${pba.baseLow.toFixed(2)} | Riesgo: ${pba.riskPerShare.toFixed(2)} (${pba.riskPct.toFixed(2)}%)`,
-    `PBA low-risk: ${pba.summary}`,
+    `${qualityIcon(quality)} CALIDAD: ${quality.grade} (${quality.score}/4)${readiness}`,
+    `   ${quality.ema20SlopeUp ? "EMA20 ↑ ✓" : "EMA20 →/↓ ✗"} · ${quality.breakout ? "BREAKOUT ✓" : "BREAKOUT ✗"} · ${quality.volumeSupport ? "VOLUMEN ✓" : "VOLUMEN FLOJO ✗"} · ${quality.momentumStrength ? "MOMENTUM ✓" : "MOMENTUM DÉBIL ✗"}`,
   ];
 }
 
-function storedRiskLines(setup: ScannerSetup): string[] {
+function riskLine(
+  baseLow: number | null,
+  riskPerShare: number | null,
+  riskPct: number | null,
+): string {
+  if (baseLow === null || riskPerShare === null || riskPct === null) {
+    return "🔴 RIESGO: N/D";
+  }
+  return `🔴 RIESGO: ${riskPct.toFixed(2)}% · $${riskPerShare.toFixed(2)}/acción · BASE: ${baseLow.toFixed(2)}`;
+}
+
+function pbaSetupLines(pba: PbaEntryQuality): string[] {
+  if (!pba.ready) return [`🧱 SETUP: ${pba.summary}`];
+  const mark = (value: boolean) => (value ? "✓" : "✗");
+  return [
+    `🧱 SETUP: BASE ${pba.baseBars} VELAS · HISTOGRAMA ${mark(pba.histogramRounding)} · RECUPERACIÓN ${mark(pba.recoveryCandle)}`,
+    `          MICROBREAKOUT ${mark(pba.microBreakout)} · CIERRE ${pba.closeNearHigh ? "FIRME ✓" : "DÉBIL ✗"}`,
+  ];
+}
+
+function storedRiskLine(setup: ScannerSetup): string {
   const baseLow = setup.state.macdCrossBaseLow ?? null;
   const riskPct = setup.state.macdCrossRiskPct ?? null;
   const crossPrice = setup.state.macdCrossPrice;
-  if (baseLow === null || riskPct === null || crossPrice === null) return [];
-  return [
-    `Entrada temprana: ${crossPrice.toFixed(2)} | Base low: ${baseLow.toFixed(2)} | Riesgo: ${riskPct.toFixed(2)}%`,
-  ];
+  const riskPerShare =
+    baseLow === null || crossPrice === null ? null : Math.max(0, crossPrice - baseLow);
+  return riskLine(baseLow, riskPerShare, riskPct);
 }
 
 function clearPendingSequence(setup: ScannerSetup): void {
@@ -102,7 +110,6 @@ function earlyEvent(
   quality: SignalQuality,
   pba: PbaEntryQuality,
 ): EventDraft {
-  const indicator = setup.state.indicator;
   return {
     setupId: setup.id,
     kind: "early",
@@ -111,20 +118,16 @@ function earlyEvent(
     createdAtUtc: now.toISOString(),
     price: bar.close,
     message: [
-      `🟡 PBA 620 low-risk — ${setup.symbol}`,
+      `🟡 PBA 620 LOW-RISK — ${setup.symbol}`,
       "",
-      `MACD 6/20/${setup.signalPeriod} hizo bullish cross.`,
-      "EMA6 todavía está debajo de EMA20.",
+      `⏳ ESTADO: MACD 6/20/${setup.signalPeriod} ↑ · ESPERAR EMA6 > EMA20`,
+      riskLine(pba.baseLow, pba.riskPerShare, pba.riskPct),
+      `💵 CIERRE: ${bar.close.toFixed(2)}`,
+      ...pbaSetupLines(pba),
+      ...qualityLines(quality),
       "",
-      `Cierre: ${bar.close.toFixed(2)}`,
-      `MACD: ${number(indicator.macd)} | Señal: ${number(indicator.signal)}`,
-      `EMA6: ${number(indicator.ema6)} | EMA20: ${number(indicator.ema20)}`,
-      ...pbaRiskLines(pba),
-      qualityLine(quality),
-      `Vela cerrada: ${formatArgentina(barCloseTs(bar))}`,
-      ...contextLine(setup),
-      "",
-      `Esperando confirmación durante ${setup.confirmationWindowBars} velas.`,
+      `🕒 VELA CERRADA: ${formatArgentina(barCloseTs(bar))}`,
+      `⏳ CONFIRMACIÓN: ${setup.confirmationWindowBars} velas`,
     ].join("\n"),
   };
 }
@@ -137,7 +140,6 @@ function confirmedEvent(
   quality: SignalQuality,
   pba: PbaEntryQuality | null,
 ): EventDraft {
-  const indicator = setup.state.indicator;
   const elapsed = setup.state.confirmationBarsElapsed;
   return {
     setupId: setup.id,
@@ -147,21 +149,19 @@ function confirmedEvent(
     createdAtUtc: now.toISOString(),
     price: bar.close,
     message: [
-      `🟢 620 confirmado — ${setup.symbol}`,
+      `🟢 620 CONFIRMADO — ${setup.symbol}`,
       "",
-      "✓ MACD bullish",
-      "✓ EMA6 cruzó sobre EMA20",
-      "",
-      `Cierre: ${bar.close.toFixed(2)}`,
-      `MACD: ${number(indicator.macd)} | Señal: ${number(indicator.signal)}`,
-      `EMA6: ${number(indicator.ema6)} | EMA20: ${number(indicator.ema20)}`,
-      ...(pba ? pbaRiskLines(pba) : storedRiskLines(setup)),
-      qualityLine(quality),
+      `✅ ESTADO: MACD 6/20/${setup.signalPeriod} ↑ · EMA6 > EMA20`,
+      pba
+        ? riskLine(pba.baseLow, pba.riskPerShare, pba.riskPct)
+        : storedRiskLine(setup),
+      `💵 CIERRE: ${bar.close.toFixed(2)}`,
+      ...(pba ? pbaSetupLines(pba) : []),
+      ...qualityLines(quality),
       sameBar
-        ? "Confirmación: ambos cruces ocurrieron en la misma vela"
-        : `Confirmación: ${elapsed} vela(s) después del MACD cross`,
-      `Vela cerrada: ${formatArgentina(barCloseTs(bar))}`,
-      ...contextLine(setup),
+        ? "✅ CONFIRMACIÓN: ambos cruces en la misma vela"
+        : `✅ CONFIRMACIÓN: ${elapsed} vela(s) después del MACD cross`,
+      `🕒 VELA CERRADA: ${formatArgentina(barCloseTs(bar))}`,
     ].join("\n"),
   };
 }

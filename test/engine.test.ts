@@ -79,8 +79,14 @@ describe("620 state machine", () => {
       events.push(...result.events);
     }
     expect(events.map((event) => event.kind)).toEqual(["early", "confirmed"]);
-    expect(events[0].message).toContain("PBA 620 low-risk — NVDA");
-    expect(events[0].message).toContain("Base low:");
+    expect(events[0].message).toContain("PBA 620 LOW-RISK — NVDA");
+    expect(events[0].message).toContain("🔴 RIESGO:");
+    expect(events[0].message).toContain("BASE:");
+    expect(events[0].message).not.toContain("MACD:");
+    expect(events[0].message).not.toContain("Señal:");
+    expect(events[0].message).not.toContain("EMA6:");
+    expect(events[0].message).not.toContain("EMA20:");
+    expect(events[0].message).not.toContain("Contexto:");
     expect(events[1].message).toContain("2 vela(s) después");
     expect(current.state.phase).toBe("confirmed");
     expect(current.state.triggerCount).toBe(1);
