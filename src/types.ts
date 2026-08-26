@@ -105,6 +105,11 @@ export interface ScannerStateDocument {
   nextSetupId: number;
   setups: ScannerSetup[];
   lastCycle: CycleSummary | null;
+  /** IDs covered by the global pause marker. All current setups resume together. */
+  globalPause?: {
+    setupIds: number[];
+    pausedAt: string;
+  };
 }
 
 export interface StateRow {

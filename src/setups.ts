@@ -15,6 +15,22 @@ function enabledLimit(env: Env): number {
   return integerSetting("SCANNER_SETUP_LIMIT", env.SCANNER_SETUP_LIMIT, 120, 1, 200);
 }
 
+function plannedEnabledCount(document: { setups: ScannerSetup[]; globalPause?: { setupIds: number[] } }): number {
+  return isGloballyPaused(document)
+    ? document.setups.length
+    : document.setups.filter((setup) => setup.enabled).length;
+}
+
+export function isGloballyPaused(document: {
+  setups: ScannerSetup[];
+  globalPause?: { setupIds: number[] };
+}): boolean {
+  return (
+    document.globalPause !== undefined ||
+    (document.setups.length > 0 && document.setups.every((setup) => !setup.enabled))
+  );
+}
+
 export async function addSetup(
   env: Env,
   input: SetupInput,
@@ -25,13 +41,14 @@ export async function addSetup(
     if (loaded.document.setups.some((setup) => setup.symbol === input.symbol)) {
       throw new Error(`${input.symbol} already has a 620 setup`);
     }
-    if (loaded.document.setups.filter((setup) => setup.enabled).length >= enabledLimit(env)) {
+    if (plannedEnabledCount(loaded.document) >= enabledLimit(env)) {
       throw new Error(`enabled setup limit reached (${enabledLimit(env)})`);
     }
+    const globallyPaused = isGloballyPaused(loaded.document);
     const setup: ScannerSetup = {
       id: loaded.document.nextSetupId,
       symbol: input.symbol,
-      enabled: true,
+      enabled: !globallyPaused,
       signalPeriod: input.signalPeriod ?? 9,
       confirmationWindowBars: input.confirmationWindowBars ?? 6,
       note: input.note ?? "",
@@ -39,6 +56,16 @@ export async function addSetup(
       createdAt: now.toISOString(),
       state: emptyRuntimeState(),
     };
+    if (globallyPaused) {
+      setup.state.detail = "created during global pause; waiting for global resume";
+      if (!loaded.document.globalPause) {
+        loaded.document.globalPause = {
+          setupIds: loaded.document.setups.map((candidate) => candidate.id),
+          pausedAt: now.toISOString(),
+        };
+      }
+      loaded.document.globalPause.setupIds.push(setup.id);
+    }
     loaded.document.nextSetupId += 1;
     loaded.document.setups.push(setup);
     try {
@@ -67,6 +94,9 @@ export async function updateSetup(
     const loaded = await loadState(env.DB);
     const source = findSetup(loaded.document, id);
     const index = loaded.document.setups.findIndex((setup) => setup.id === id);
+    if (patch.enabled === true && isGloballyPaused(loaded.document)) {
+      throw new Error("all alerts are globally paused; use global resume");
+    }
     if (
       patch.enabled === true &&
       !source.enabled &&
@@ -108,9 +138,91 @@ export async function deleteSetup(env: Env, id: number): Promise<void> {
     const loaded = await loadState(env.DB);
     findSetup(loaded.document, id);
     loaded.document.setups = loaded.document.setups.filter((setup) => setup.id !== id);
+    if (loaded.document.globalPause) {
+      loaded.document.globalPause.setupIds = loaded.document.globalPause.setupIds.filter(
+        (setupId) => setupId !== id,
+      );
+    }
     try {
       await commitState(env.DB, loaded.row, loaded.document);
       return;
+    } catch (error) {
+      if (!(error instanceof StateConflictError) || attempt === 2) throw error;
+    }
+  }
+  throw new StateConflictError();
+}
+
+export interface GlobalSetupActionResult {
+  affected: number;
+  total: number;
+  globallyPaused: boolean;
+}
+
+export async function pauseAllSetups(
+  env: Env,
+  now = new Date(),
+): Promise<GlobalSetupActionResult> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const loaded = await loadState(env.DB);
+    if (loaded.document.globalPause) {
+      return {
+        affected: 0,
+        total: loaded.document.setups.length,
+        globallyPaused: true,
+      };
+    }
+    const setupIds = loaded.document.setups.map((setup) => setup.id);
+    loaded.document.setups = loaded.document.setups.map((source) => {
+      const setup = structuredClone(source);
+      setup.enabled = false;
+      setup.state.detail = "paused globally by user";
+      return setup;
+    });
+    loaded.document.globalPause = { setupIds, pausedAt: now.toISOString() };
+    try {
+      await commitState(env.DB, loaded.row, loaded.document);
+      return { affected: setupIds.length, total: loaded.document.setups.length, globallyPaused: true };
+    } catch (error) {
+      if (!(error instanceof StateConflictError) || attempt === 2) throw error;
+    }
+  }
+  throw new StateConflictError();
+}
+
+export async function resumeAllSetups(env: Env): Promise<GlobalSetupActionResult> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const loaded = await loadState(env.DB);
+    if (!isGloballyPaused(loaded.document)) throw new Error("alerts are not globally paused");
+    let affected = 0;
+    loaded.document.setups = loaded.document.setups.map((source) => {
+      const setup = structuredClone(source);
+      setup.enabled = true;
+      setup.state = emptyRuntimeState();
+      setup.state.detail = "resumed globally; re-priming from closed bars";
+      affected += 1;
+      return setup;
+    });
+    delete loaded.document.globalPause;
+    try {
+      await commitState(env.DB, loaded.row, loaded.document);
+      return { affected, total: loaded.document.setups.length, globallyPaused: false };
+    } catch (error) {
+      if (!(error instanceof StateConflictError) || attempt === 2) throw error;
+    }
+  }
+  throw new StateConflictError();
+}
+
+export async function deleteAllSetups(env: Env): Promise<GlobalSetupActionResult> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const loaded = await loadState(env.DB);
+    const affected = loaded.document.setups.length;
+    loaded.document.setups = [];
+    delete loaded.document.globalPause;
+    try {
+      await commitState(env.DB, loaded.row, loaded.document);
+      return { affected, total: 0, globallyPaused: false };
     } catch (error) {
       if (!(error instanceof StateConflictError) || attempt === 2) throw error;
     }

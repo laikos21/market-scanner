@@ -1,7 +1,8 @@
 import { integerSetting } from "./config";
 import { emptyRuntimeState } from "./engine";
+import { isGloballyPaused } from "./setups";
 import { commitState, loadState, StateConflictError } from "./storage";
-import type { Env, ScannerSetup } from "./types";
+import type { Env, ScannerSetup, ScannerStateDocument } from "./types";
 
 const SYMBOL_PATTERN = /^[A-Z][A-Z0-9.\-]{0,15}$/;
 const MAX_IMPORT_TEXT = 30_000;
@@ -142,13 +143,16 @@ function setupLimit(env: Env): number {
   return integerSetting("SCANNER_SETUP_LIMIT", env.SCANNER_SETUP_LIMIT, 120, 1, 200);
 }
 
-function makePreview(env: Env, input: BulkImportInput, symbols: ParsedBulkSymbols, existing: ScannerSetup[]): BulkPreview {
+function makePreview(env: Env, input: BulkImportInput, symbols: ParsedBulkSymbols, document: ScannerStateDocument): BulkPreview {
+  const existing = document.setups;
   const existingSymbols = symbols.symbols.filter((symbol) =>
     existing.some((setup) => setup.symbol === symbol),
   );
   const newSymbols = symbols.symbols.filter((symbol) => !existingSymbols.includes(symbol));
   const limit = setupLimit(env);
-  const enabledSetups = existing.filter((setup) => setup.enabled).length;
+  const enabledSetups = isGloballyPaused(document)
+    ? existing.length
+    : existing.filter((setup) => setup.enabled).length;
   const availableSlots = Math.max(0, limit - enabledSetups);
   return {
     symbols: symbols.symbols,
@@ -167,7 +171,7 @@ export async function previewBulkImport(env: Env, input: BulkImportInput): Promi
   if (input.text.length > MAX_IMPORT_TEXT) throw new Error("bulk import text cannot exceed 30000 characters");
   const parsed = parseBulkSymbols(input.text);
   const loaded = await loadState(env.DB);
-  return makePreview(env, input, parsed, loaded.document.setups);
+  return makePreview(env, input, parsed, loaded.document);
 }
 
 export async function importBulkSetups(
@@ -181,7 +185,7 @@ export async function importBulkSetups(
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const loaded = await loadState(env.DB);
-    const preview = makePreview(env, input, parsed, loaded.document.setups);
+    const preview = makePreview(env, input, parsed, loaded.document);
     if (preview.newSymbols.length > preview.availableSlots) {
       throw new Error(
         `bulk import would exceed enabled setup limit (${preview.availableSlots} available, ${preview.newSymbols.length} requested)`,
@@ -189,17 +193,32 @@ export async function importBulkSetups(
     }
     if (!preview.newSymbols.length) return { preview, created: [] };
 
+    const globallyPaused = isGloballyPaused(loaded.document);
     const created: ScannerSetup[] = preview.newSymbols.map((symbol, index) => ({
       id: loaded.document.nextSetupId + index,
       symbol,
-      enabled: true,
+      enabled: !globallyPaused,
       signalPeriod: input.signalPeriod,
       confirmationWindowBars: input.confirmationWindowBars,
       note: input.note,
       source: input.source || undefined,
       createdAt: now.toISOString(),
-      state: emptyRuntimeState(),
+      state: {
+        ...emptyRuntimeState(),
+        detail: globallyPaused
+          ? "created during global pause; waiting for global resume"
+          : emptyRuntimeState().detail,
+      },
     }));
+    if (globallyPaused) {
+      if (!loaded.document.globalPause) {
+        loaded.document.globalPause = {
+          setupIds: loaded.document.setups.map((setup) => setup.id),
+          pausedAt: now.toISOString(),
+        };
+      }
+      loaded.document.globalPause.setupIds.push(...created.map((setup) => setup.id));
+    }
     loaded.document.nextSetupId += created.length;
     loaded.document.setups.push(...created);
     try {

@@ -48,6 +48,25 @@ function parseDocument(raw: string): ScannerStateDocument {
     }
     symbols.add(setup.symbol);
   }
+  if (value.globalPause !== undefined) {
+    if (
+      !value.globalPause ||
+      typeof value.globalPause !== "object" ||
+      !Array.isArray(value.globalPause.setupIds) ||
+      typeof value.globalPause.pausedAt !== "string" ||
+      !Number.isFinite(new Date(value.globalPause.pausedAt).getTime())
+    ) {
+      throw new Error("scanner_state contains an invalid global pause snapshot");
+    }
+    const setupIds = new Set(value.setups.map((setup) => setup.id));
+    const pausedIds = new Set<number>();
+    for (const id of value.globalPause.setupIds) {
+      if (!Number.isSafeInteger(id) || id < 1 || !setupIds.has(id) || pausedIds.has(id)) {
+        throw new Error("scanner_state contains an invalid global pause setup id");
+      }
+      pausedIds.add(id);
+    }
+  }
   return value as ScannerStateDocument;
 }
 

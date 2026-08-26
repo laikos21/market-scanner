@@ -1,7 +1,15 @@
 import { isScannerWindow } from "./calendar";
 import { recordCycleFailure, runCycle, sendTestNotification } from "./cycle";
 import { sendTelegram } from "./notify";
-import { deleteSetup, addSetup, updateSetup } from "./setups";
+import {
+  addSetup,
+  deleteAllSetups,
+  deleteSetup,
+  isGloballyPaused,
+  pauseAllSetups,
+  resumeAllSetups,
+  updateSetup,
+} from "./setups";
 import { importBulkSetups, previewBulkImport, BULK_IMPORT_MAX_TEXT } from "./bulk";
 import { loadState, SetupNotFoundError } from "./storage";
 import type { Env } from "./types";
@@ -312,7 +320,12 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET" && url.pathname === "/api/scanner/health") return health(env);
   if (request.method === "GET" && url.pathname === "/api/scanner/setups") {
     const loaded = await loadState(env.DB);
-    return json({ revision: loaded.row.revision, setups: loaded.document.setups });
+    return json({
+      revision: loaded.row.revision,
+      setups: loaded.document.setups,
+      globallyPaused: isGloballyPaused(loaded.document),
+      resumeCount: isGloballyPaused(loaded.document) ? loaded.document.setups.length : 0,
+    });
   }
   if (
     request.method === "POST" &&
@@ -370,6 +383,42 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
     if (typeof input === "string") return badRequest(input);
     try {
       return json({ setup: await addSetup(env, input) }, 201);
+    } catch (error) {
+      return apiFailure(error);
+    }
+  }
+  if (request.method === "POST" && url.pathname === "/api/scanner/setups/global-state") {
+    if (request.headers.get("x-market-scanner") !== "confirm") {
+      return badRequest("x-market-scanner: confirm header required");
+    }
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return badRequest("valid JSON body required");
+    }
+    const action =
+      body && typeof body === "object" && !Array.isArray(body)
+        ? (body as { action?: unknown }).action
+        : undefined;
+    if (action !== "pause" && action !== "resume") {
+      return badRequest("action must be pause or resume");
+    }
+    try {
+      return json(action === "pause" ? await pauseAllSetups(env) : await resumeAllSetups(env));
+    } catch (error) {
+      return apiFailure(error);
+    }
+  }
+  if (request.method === "DELETE" && url.pathname === "/api/scanner/setups") {
+    if (
+      request.headers.get("x-market-scanner") !== "confirm" ||
+      request.headers.get("x-market-scanner-delete-all") !== "confirm"
+    ) {
+      return badRequest("explicit delete-all confirmation headers required");
+    }
+    try {
+      return json(await deleteAllSetups(env));
     } catch (error) {
       return apiFailure(error);
     }

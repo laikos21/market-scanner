@@ -26,6 +26,8 @@ export const WEB_HTML = String.raw`<!doctype html>
     </div>
     <div class="header-actions">
       <span id="health" class="badge neutral">Comprobando…</span>
+      <button id="global-toggle" class="secondary">Pausar todas</button>
+      <button id="delete-all" class="danger destructive">Eliminar todas</button>
       <button id="run" class="secondary">Ejecutar ahora</button>
       <button id="test" class="secondary">Probar Telegram</button>
       <button id="logout" class="ghost">Salir</button>
@@ -105,6 +107,7 @@ button.busy,button.busy:disabled { cursor:wait; }
 button.secondary { background:#23334f; color:var(--text); }
 button.ghost { background:transparent; color:var(--muted); }
 button.danger { background:#3a2029; color:#ff9da5; }
+button.danger.destructive { background:#c92f43; color:#fff; box-shadow:0 0 0 1px rgba(255,255,255,.08) inset; }
 header { min-height:78px; border-bottom:1px solid var(--line); background:rgba(9,13,22,.78); backdrop-filter:blur(15px); display:flex; align-items:center; justify-content:space-between; gap:20px; padding:15px max(20px,calc((100% - 1120px)/2)); position:sticky; top:0; z-index:5; }
 h1,h2,p { margin-top:0; }
 h1 { font-size:24px; margin-bottom:0; letter-spacing:-.03em; }
@@ -218,7 +221,7 @@ function renderSetup(setup) {
     '<div class="metric"><span>Configuración</span><strong>6/20/',setup.signalPeriod,' · ',setup.confirmationWindowBars,' velas</strong></div>',
     '<div class="metric"><span>Confirmaciones</span><strong>',setup.state.triggerCount,'</strong></div>',
     '</div><p class="context"></p>',
-    '<div class="card-actions"><button class="secondary toggle"></button><button class="danger delete">Eliminar</button></div>'
+    '<div class="card-actions"><button class="danger delete">Eliminar</button></div>'
   ].join("");
   article.querySelector(".symbol").textContent=setup.symbol;
   article.querySelector(".phase").textContent=phase(setup.state.phase);
@@ -226,8 +229,6 @@ function renderSetup(setup) {
   article.querySelector(".detail").textContent=setup.state.detail;
   article.querySelector(".context").textContent=setup.note ? "Contexto: " + setup.note : "Sin contexto anotado";
   if (setup.source) { const source=document.createElement("div"); source.className="source"; source.textContent="Origen: "+setup.source; article.querySelector(".context").before(source); }
-  const toggle=article.querySelector(".toggle"); toggle.textContent=setup.enabled?"Pausar":"Reanudar";
-  toggle.addEventListener("click", async()=>{ try { toggle.disabled=true; await api("/api/scanner/setups/"+setup.id,{method:"PATCH",headers:mutationHeaders,body:JSON.stringify({enabled:!setup.enabled})}); await refresh(); } catch(e){toast(e.message);} finally{toggle.disabled=false;} });
   article.querySelector(".delete").addEventListener("click", async()=>{ if(!confirm("Eliminar "+setup.symbol+" del scanner?"))return; try{await api("/api/scanner/setups/"+setup.id,{method:"DELETE",headers:{"x-market-scanner-web":"confirm"}}); await refresh();}catch(e){toast(e.message);} });
   return article;
 }
@@ -252,6 +253,12 @@ async function refresh() {
   const [setupsData,health,eventsData]=await Promise.all([api("/api/scanner/setups"),api("/api/scanner/health").catch(e=>({status:"red",problems:[e.message]})),api("/api/scanner/events")]);
   hideLogin();
   const root=$("#setups"); root.replaceChildren(...setupsData.setups.map(renderSetup));
+  const globalToggle=$("#global-toggle");
+  globalToggle.textContent=setupsData.globallyPaused ? "Reanudar todas ("+setupsData.resumeCount+")" : "Pausar todas";
+  globalToggle.className=setupsData.globallyPaused ? "" : "secondary";
+  globalToggle.dataset.action=setupsData.globallyPaused ? "resume" : "pause";
+  globalToggle.disabled=setupsData.setups.length===0;
+  $("#delete-all").disabled=setupsData.setups.length===0;
   $("#empty").classList.toggle("hidden",setupsData.setups.length!==0);
   const healthNode=$("#health"); healthNode.className="badge "+(health.status==="green"?"green":health.status==="amber"?"amber":"red"); healthNode.textContent=health.status.toUpperCase(); healthNode.title=(health.problems||[]).join("\n");
   const cycle=health.lastCycle; $("#cycle").textContent=cycle ? "Último ciclo: "+fmtArt(cycle.startedAt)+" · "+cycle.barsProcessed+" velas · "+(cycle.earlySignals+cycle.confirmedSignals)+" señales" : "Sin ciclos registrados";
@@ -318,6 +325,8 @@ $("#bulk-import").addEventListener("click",async()=>{if(!bulkPreviewState||!bulk
 
 $("#login-form").addEventListener("submit",async(event)=>{event.preventDefault();$("#login-error").textContent="";try{await api("/api/session",{method:"POST",headers:mutationHeaders,body:JSON.stringify({password:$("#password").value})});$("#password").value="";await refresh();await previewPulseImportFromUrl();}catch(error){$("#login-error").textContent=error.message;}});
 $("#setup-form").addEventListener("submit",async(event)=>{event.preventDefault();$("#form-error").textContent="";const button=event.submitter;button.disabled=true;try{await api("/api/scanner/setups",{method:"POST",headers:mutationHeaders,body:JSON.stringify({symbol:$("#symbol").value.trim().toUpperCase(),signalPeriod:Number($("#signal").value),confirmationWindowBars:Number($("#window").value),note:$("#note").value.trim()})});$("#symbol").value="";$("#note").value="";await refresh();toast("Setup 620 armado");}catch(error){$("#form-error").textContent=error.message;}finally{button.disabled=false;}});
+$("#global-toggle").addEventListener("click",async()=>{const button=$("#global-toggle");const action=button.dataset.action||"pause";const question=action==="pause"?"¿Pausar TODAS las alertas de MarketScanner? No se enviarán señales hasta reanudarlas.":"¿Reanudar TODAS las alertas de MarketScanner?";if(!confirm(question))return;button.disabled=true;try{const result=await api("/api/scanner/setups/global-state",{method:"POST",headers:{...mutationHeaders,"x-market-scanner":"confirm"},body:JSON.stringify({action})});await refresh();toast(action==="pause"?"Todas las alertas quedaron pausadas":"Reanudadas "+result.affected+" alertas");}catch(error){toast(error.message);}finally{button.disabled=false;}});
+$("#delete-all").addEventListener("click",async()=>{const answer=prompt("Esta acción eliminará TODOS los tickers del scanner. El historial de eventos se conservará.\n\nEscribí ELIMINAR TODO para confirmar:");if(answer?.trim().toUpperCase()!=="ELIMINAR TODO")return;const button=$("#delete-all");button.disabled=true;try{const result=await api("/api/scanner/setups",{method:"DELETE",headers:{...mutationHeaders,"x-market-scanner":"confirm","x-market-scanner-delete-all":"confirm"}});await refresh();toast("Eliminadas "+result.affected+" alertas");}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("#run").addEventListener("click",async()=>{const button=$("#run");button.disabled=true;try{const result=await api("/api/scanner/run?force=1",{method:"POST",headers:{"x-market-scanner":"confirm","x-market-scanner-web":"confirm"}});toast("Ciclo listo: "+result.barsProcessed+" velas procesadas");await refresh();}catch(e){toast(e.message);}finally{button.disabled=false;}});
 $("#test").addEventListener("click",async()=>{const button=$("#test");button.disabled=true;try{const result=await api("/api/scanner/test-notification",{method:"POST",headers:{"x-market-scanner":"confirm","x-market-scanner-web":"confirm"}});toast(result.deliveryOk?"Mensaje enviado a Telegram":"Telegram rechazó el mensaje");await refresh();}catch(e){toast(e.message);}finally{button.disabled=false;}});
 $("#logout").addEventListener("click",async()=>{try{await api("/api/session",{method:"DELETE",headers:{"x-market-scanner-web":"confirm"}});}finally{showLogin();}});
