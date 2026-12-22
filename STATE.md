@@ -12,9 +12,12 @@ Objetivo: que el canal vuelva a mandar las alertas 620 diarias, con Weekly Focus
   - Siguen: RBRK, MRNA, ANET, FROG, CRWD.
   - Entraron: HNGE, PANW, S, FIGS, NAVN, NET, CACI, CSCO, ZS, FTNT, REGN, SHOP, ARGX, MOD, OKTA, SEZL, ABNB, MPWR, PG, TLN, AMGN.
   - Salieron: INTC, AAPL, AMD, BE, DUOL, HOOD, HPE, MRVL, PLTR, BKNG, NOW, DELL, TEAM, ALAB, QCOM, TWLO, CRDO, META, NBIS, NVDA, TEM.
+- [x] A pedido de Agu se repusieron AMD, PLTR y META con su configuración original. Lista actual: 28 activas, sin duplicados ni pausa, historial intacto (revisión 7281).
+- [x] Límites: 28 o 29 entran (tope del escáner 120; en agosto hubo alertas de 69 acciones). Preparación: 10 ciclos, de 11:36 a 12:21 ART.
 
 ## Pendiente
-- [ ] NOT TESTED: primer ciclo con mercado abierto (23/12, 11:36 ART): clave de Alpaca vigente, precalentamiento de 26 acciones (3 por ciclo, unos 45 min) y primera señal 620 aceptada por Telegram.
+- [!] Decisión de Agu: MRNA. Iba a seguir, pero la sacaron de la lista el 22/12 a las 19:07:38 ART, después del cambio y no desde esta sesión. No se repuso; con ella serían 29. Su configuración está en la copia de abajo.
+- [ ] NOT TESTED: primer ciclo con mercado abierto (23/12, 11:36 ART): clave de Alpaca vigente, precalentamiento de 28 acciones (3 por ciclo, 10 ciclos) y primera señal 620 aceptada por Telegram.
 - [ ] NOT TESTED: que las acciones nuevas menos operadas reciban suficientes velas de Alpaca IEX (mismo chequeo del 23/12, 12:27 ART).
 
 ## Datos útiles
