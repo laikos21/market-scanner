@@ -377,3 +377,20 @@ This closes the first-delivery and Worker-to-PULSE verification gaps from D17.
 Validation: full check 162 tests, typecheck and build; added run-guard test then passed the
 22-test integration suite (163 cases in total). Diff check clean. No Git commit/push. README
 contains the current inspection routes, evidence and limits; older failure notes are historical.
+
+## D19. Silent 620 outage was a forgotten global pause (2026-12-22)
+
+620 alerts stopped because "Pausar todas" was applied on 2026-10-13T16:10:26Z (`globalPause`
+in `scanner_state`, 26 setups, detail `paused globally by user`). Who pressed it is not recorded.
+From then on every cycle ended as `skipped_no_setups` and health stayed green, since a paused
+scanner is not treated as a problem. Weekly Focus has its own data path and kept delivering.
+Filters, calendar, cron and code were not the cause: the last sessions produced 7-11 early alerts
+per day with the same thresholds.
+
+Repair: `resumeAllSetups` (the function behind "Reanudar todas") was run against remote D1 at
+2026-12-22T21:04:39Z, revision 7257. No strategy, threshold, code or deployment change. The
+previous state row is saved outside the repo, in `D:\Diagnostics\market-scanner`.
+
+Commit 59d15fe is the deployed source: the downloaded production script of version
+38862d6f-777d-426e-93c0-f8b496203f4c is byte-identical to its build. This supersedes the
+"no Git commit/push" remarks in D16-D18.
