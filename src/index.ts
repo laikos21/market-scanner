@@ -1,4 +1,7 @@
-import { isScannerWindow } from "./calendar";
+import { isScannerWindow, newYorkDateKey } from "./calendar";
+import { fetchPulseFocusInput } from "./weekly-focus-pulse";
+import { runFocus } from "./weekly-focus-cycle";
+import { focusHistory, loadFocus } from "./weekly-focus-storage";
 import { recordCycleFailure, runCycle, sendTestNotification } from "./cycle";
 import { sendTelegram } from "./notify";
 import {
@@ -317,6 +320,37 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
     return json({ error: "invalid request origin" }, 403);
   }
 
+  if (request.method === "GET" && url.pathname.startsWith("/api/scanner/weekly-focus")) {
+    try {
+      if (url.pathname === "/api/scanner/weekly-focus/source-status") {
+        try {
+          const input = await fetchPulseFocusInput({ url: env.PULSE_BRIEF_URL ?? "", token: env.PULSE_BRIEF_API_TOKEN,
+            sitesAuthorization: env.PULSE_SITES_AUTHORIZATION }, newYorkDateKey(new Date()));
+          return json({ ok: true, asOf: input.asOf, stocks: input.stocks.length, coverage: input.coverage });
+        } catch (error) {
+          return json({ ok: false, error: error instanceof Error ? error.message : "PULSE source validation or transport failed" }, 502);
+        }
+      }
+      if (url.pathname === "/api/scanner/weekly-focus") return json(await loadFocus(env.DB));
+      if (url.pathname === "/api/scanner/weekly-focus/history") {
+        const limit = Number(url.searchParams.get("limit") ?? "20");
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) return badRequest("limit must be 1-100");
+        return json({ history: await focusHistory(env.DB, limit) });
+      }
+      if (url.pathname === "/api/scanner/weekly-focus/status") {
+        const runs = await env.DB.prepare("SELECT session_date,started_at,summary_json FROM weekly_focus_runs ORDER BY started_at DESC LIMIT 20").all();
+        const deliveries = await env.DB.prepare("SELECT session_date,status,claimed_at,delivery_json FROM weekly_focus_outbox ORDER BY session_date DESC LIMIT 20").all();
+        return json({ enabled: env.WEEKLY_FOCUS_ENABLED === "true",
+          runs: runs.results.map(row => ({ ...row, summary: JSON.parse(String(row.summary_json)), summary_json: undefined })),
+          deliveries: deliveries.results.map(row => ({ ...row, delivery: JSON.parse(String(row.delivery_json)), delivery_json: undefined })) });
+      }
+    } catch { return json({ error: "Weekly Focus storage unavailable; check migrations and logs" }, 503); }
+  }
+  if (request.method === "POST" && url.pathname === "/api/scanner/weekly-focus/run") {
+    if (request.headers.get("x-market-scanner") !== "confirm") return badRequest("x-market-scanner: confirm header required");
+    try { return json(await runFocus(env, new Date())); }
+    catch { return json({ error: "Weekly Focus configuration or storage failure" }, 503); }
+  }
   if (request.method === "GET" && url.pathname === "/api/scanner/health") return health(env);
   if (request.method === "GET" && url.pathname === "/api/scanner/setups") {
     const loaded = await loadState(env.DB);
@@ -512,6 +546,8 @@ export default {
   fetch: handleFetch,
   async scheduled(controller, env) {
     const now = new Date(controller.scheduledTime);
+    try { await runFocus(env, now); }
+    catch { console.error("weekly_focus_failed", { error: "CONFIGURATION_OR_STORAGE_FAILURE" }); }
     try {
       if (!isScannerWindow(now)) return;
       const result = await runCycle(env, now);

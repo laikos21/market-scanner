@@ -18,6 +18,7 @@ export async function sendTelegram(
   env: Env,
   fetcher: Fetcher = fetch,
   sleeper: Sleeper = sleep,
+  destination?: { threadId?: number },
 ): Promise<DeliveryResult> {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
     return {
@@ -43,6 +44,7 @@ export async function sendTelegram(
     chat_id: env.TELEGRAM_CHAT_ID,
     text: message.slice(0, 4096),
     disable_web_page_preview: true,
+    ...(destination?.threadId ? { message_thread_id: destination.threadId } : {}),
   });
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {

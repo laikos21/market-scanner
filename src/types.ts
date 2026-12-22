@@ -5,6 +5,13 @@ export type SetupPhase =
   | "confirmed";
 
 export interface Env {
+  WEEKLY_FOCUS_ENABLED?: string;
+  WEEKLY_FOCUS_CONFIG?: string;
+  PULSE_BRIEF_URL?: string;
+  PULSE_BRIEF_API_TOKEN?: string;
+  PULSE_SITES_AUTHORIZATION?: string;
+  WEEKLY_FOCUS_CHAT_ID?: string;
+  WEEKLY_FOCUS_TOPIC_ID?: string;
   DB: D1Database;
   ALPACA_KEY_ID: string;
   ALPACA_SECRET_KEY: string;

@@ -31,6 +31,8 @@
     }
   ],
   "vars": {
+    "WEEKLY_FOCUS_ENABLED": "true",
+    "PULSE_BRIEF_URL": "https://momentum-command-center.agusantafe21.chatgpt.site/api/market",
     "ALPACA_DATA_URL": "https://data.alpaca.markets",
     "ALPACA_FEED": "iex",
     "TELEGRAM_API_URL": "https://api.telegram.org",

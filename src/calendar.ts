@@ -97,3 +97,11 @@ export function newYorkDateKey(value: Date | string): string {
   const date = typeof value === "string" ? new Date(value) : value;
   return newYorkTime(date).dateKey;
 }
+
+export function focusSession(date: Date, delayMinutes = 30, windowMinutes = 180): string | null {
+  const session = regularSession(date);
+  if (!session) return null;
+  const local = newYorkTime(date);
+  const elapsed = local.minutes - session.close;
+  return elapsed >= delayMinutes && elapsed <= delayMinutes + windowMinutes ? local.dateKey : null;
+}
