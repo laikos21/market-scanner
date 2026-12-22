@@ -384,7 +384,7 @@ contains the current inspection routes, evidence and limits; older failure notes
 in `scanner_state`, 26 setups, detail `paused globally by user`). Who pressed it is not recorded.
 From then on every cycle ended as `skipped_no_setups` and health stayed green, since a paused
 scanner is not treated as a problem. Weekly Focus has its own data path and kept delivering.
-Filters, calendar, cron and code were not the cause: the last sessions produced 7-11 early alerts
+Filters, calendar, cron and code were not the cause: the last sessions produced 6-11 early alerts
 per day with the same thresholds.
 
 Repair: `resumeAllSetups` (the function behind "Reanudar todas") was run against remote D1 at

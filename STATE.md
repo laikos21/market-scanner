@@ -13,5 +13,5 @@ Objetivo: que el canal vuelva a mandar las alertas 620 diarias, con Weekly Focus
 - [!] Decisión de Agu: si se renueva la lista. Las 26 acciones se cargaron entre el 17/09 y el 05/10.
 
 ## Datos útiles
-- Volumen normal con los umbrales actuales: 7 a 11 alertas tempranas y 2 a 9 confirmaciones por día.
+- Volumen normal con los umbrales actuales (24/09 al 12/10): 6 a 11 alertas tempranas y 2 a 9 confirmaciones por día.
 - Si Alpaca falla, el escáner manda un aviso de error en cada ciclo (cada 5 min). Se corta con "Pausar todas".
