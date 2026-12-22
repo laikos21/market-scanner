@@ -116,6 +116,8 @@ export interface ScannerStateDocument {
   globalPause?: {
     setupIds: number[];
     pausedAt: string;
+    /** New York date of the last daily reminder. */
+    remindedOn?: string;
   };
 }
 

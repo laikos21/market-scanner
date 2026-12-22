@@ -4,6 +4,7 @@ import {
   isRegularBarStart,
   isScannerWindow,
   latestClosedBarStart,
+  newYorkDateKey,
 } from "./calendar";
 import { integerSetting, numberSetting, requireRuntimeSecrets } from "./config";
 import { markSetupStale, MIN_WARMUP_BARS, processClosedBars } from "./engine";
@@ -88,6 +89,24 @@ export function fetchStart(active: ScannerSetup[], now: Date, lookbackDays: numb
   return new Date(Math.max(floor, Math.min(...timestamps)));
 }
 
+/** One line per session while the global pause lasts, starting the day after it was applied. */
+function globalPauseReminder(document: ScannerStateDocument, now: Date): EventDraft | null {
+  const pause = document.globalPause;
+  if (!pause || !isScannerWindow(now)) return null;
+  const today = newYorkDateKey(now);
+  if (pause.remindedOn === today || newYorkDateKey(pause.pausedAt) >= today) return null;
+  pause.remindedOn = today;
+  return {
+    setupId: null,
+    kind: "system",
+    symbol: "",
+    barTsUtc: null,
+    createdAtUtc: now.toISOString(),
+    price: null,
+    message: `⏸️ Alertas 620 en pausa desde el ${formatArgentina(pause.pausedAt)}. Para reactivarlas: panel → "Reanudar todas".`,
+  };
+}
+
 export interface CycleSetupSelection {
   incremental: ScannerSetup[];
   warmup: ScannerSetup[];
@@ -132,8 +151,9 @@ export async function runCycle(
   if (!active.length) {
     summary.result = "skipped_no_setups";
     summary.detail = "no enabled 620 setups";
+    const reminder = globalPauseReminder(loaded.document, now);
     summary.processingMsBeforeCommit = Math.round(performance.now() - started);
-    const result = await commitSummary(env, loaded, summary);
+    const result = await commitSummary(env, loaded, summary, reminder ? [reminder] : []);
     result.recoveredDeliveries = recovered.length;
     return result;
   }
