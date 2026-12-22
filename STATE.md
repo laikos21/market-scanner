@@ -16,15 +16,15 @@ Objetivo: que el canal vuelva a mandar las alertas 620 diarias, con Weekly Focus
 - [x] Límites: 28 o 29 entran (tope del escáner 120; en agosto hubo alertas de 69 acciones). Preparación: 10 ciclos, de 11:36 a 12:21 ART.
 
 ## Pendiente
-- [!] Decisión de Agu: MRNA. Iba a seguir, pero la sacaron de la lista el 22/12 a las 19:07:38 ART, después del cambio y no desde esta sesión. No se repuso; con ella serían 29. Su configuración está en la copia de abajo.
-- [ ] NOT TESTED: primer ciclo con mercado abierto (23/12, 11:36 ART): clave de Alpaca vigente, precalentamiento de 28 acciones (3 por ciclo, 10 ciclos) y primera señal 620 aceptada por Telegram.
-- [ ] NOT TESTED: que las acciones nuevas menos operadas reciban suficientes velas de Alpaca IEX (mismo chequeo del 23/12, 12:27 ART).
+- [!] Lista vacía a propósito: Agu eliminó todas las acciones desde el panel el 22/12 a las 19:08:45 ART (revisión 7282) y va a pasar una lista nueva. Las listas de 26, 28 y 29 quedan sin efecto. No agregar ni restaurar nada hasta recibirla.
+- [!] Espera la lista nueva. NOT TESTED: primer ciclo con mercado abierto (23/12, 11:36 ART): clave de Alpaca vigente, precalentamiento (3 acciones por ciclo de 5 min) y primera señal 620 aceptada por Telegram.
+- [!] Espera la lista nueva. NOT TESTED: que las acciones nuevas menos operadas reciban suficientes velas de Alpaca IEX (mismo chequeo del 23/12, 12:27 ART).
 
 ## Datos útiles
 - Volumen normal con los umbrales actuales (24/09 al 12/10): 6 a 11 alertas tempranas y 2 a 9 confirmaciones por día.
 - Si Alpaca falla, el escáner manda un aviso de error en cada ciclo (cada 5 min). Se corta con "Pausar todas".
 
-## Volver a la lista anterior
+## Volver a la lista anterior (no usar salvo pedido de Agu)
 Copia: `D:\Diagnostics\market-scanner\scanner_state-before-list-change-2026-12-22.json` (las 26 con su configuración).
 Con el mercado cerrado, desde esta carpeta (reemplaza la lista actual entera y no toca el historial; restauración probada solo en una base local):
 
