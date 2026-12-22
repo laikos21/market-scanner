@@ -394,3 +394,12 @@ previous state row is saved outside the repo, in `D:\Diagnostics\market-scanner`
 Commit 59d15fe is the deployed source: the downloaded production script of version
 38862d6f-777d-426e-93c0-f8b496203f4c is byte-identical to its build. This supersedes the
 "no Git commit/push" remarks in D16-D18.
+
+## D20. Daily reminder while globally paused (2026-12-22)
+
+Requested by the user after D19. While `globalPause` exists, the first in-window cycle of each
+session commits one `system` event with a single line, from the day after the pause was applied.
+`globalPause.remindedOn` (New York date) is committed with the event, so it cannot repeat, and
+disappears on resume. It lives in the no-enabled-setups branch: signal evaluation and Weekly Focus
+do not reach it. Setups disabled one by one, without the global marker, do not trigger it.
+Deployed as version 4cf6e64a-6bd7-4ec3-a7b8-802efeb3e374 from commit 6a19114.
