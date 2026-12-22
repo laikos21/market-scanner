@@ -12,13 +12,15 @@ Objetivo: que el canal vuelva a mandar las alertas 620 diarias, con Weekly Focus
   - Siguen: RBRK, MRNA, ANET, FROG, CRWD.
   - Entraron: HNGE, PANW, S, FIGS, NAVN, NET, CACI, CSCO, ZS, FTNT, REGN, SHOP, ARGX, MOD, OKTA, SEZL, ABNB, MPWR, PG, TLN, AMGN.
   - Salieron: INTC, AAPL, AMD, BE, DUOL, HOOD, HPE, MRVL, PLTR, BKNG, NOW, DELL, TEAM, ALAB, QCOM, TWLO, CRDO, META, NBIS, NVDA, TEM.
-- [x] A pedido de Agu se repusieron AMD, PLTR y META con su configuración original. Lista actual: 28 activas, sin duplicados ni pausa, historial intacto (revisión 7281).
+- [x] A pedido de Agu se repusieron AMD, PLTR y META con su configuración original. Quedaron 28 activas, sin duplicados ni pausa, historial intacto (revisión 7281).
 - [x] Límites: 28 o 29 entran (tope del escáner 120; en agosto hubo alertas de 69 acciones). Preparación: 10 ciclos, de 11:36 a 12:21 ART.
+- [x] **Lista vigente**, pasada por Agu el 22/12 (revisión 7283, 19:15:44 ART): SPCX, S, PANW, ZETA, META, FTNT, PLTR, BB, RBRK, TEM, NTSK, AVGO, SPOT, GOOGL, SHOP, CSCO, APP, AMD, ANF.
+  - 19 activas, sin duplicados ni pausa, MACD 9, ventana 6, historial intacto (496 eventos). Reemplaza a las listas de 26, 28 y 29, que Agu borró desde el panel a las 19:08:45.
+  - Los 19 símbolos figuran en el directorio oficial de Nasdaq Trader del 22/12. SPCX es Space Exploration Technologies (SpaceX) y NTSK es Netskope.
 
 ## Pendiente
-- [!] Lista vacía a propósito: Agu eliminó todas las acciones desde el panel el 22/12 a las 19:08:45 ART (revisión 7282) y va a pasar una lista nueva. Las listas de 26, 28 y 29 quedan sin efecto. No agregar ni restaurar nada hasta recibirla.
-- [!] Espera la lista nueva. NOT TESTED: primer ciclo con mercado abierto (23/12, 11:36 ART): clave de Alpaca vigente, precalentamiento (3 acciones por ciclo de 5 min) y primera señal 620 aceptada por Telegram.
-- [!] Espera la lista nueva. NOT TESTED: que las acciones nuevas menos operadas reciban suficientes velas de Alpaca IEX (mismo chequeo del 23/12, 12:27 ART).
+- [ ] Vigilado (chequeo del 23/12, 12:27 ART). NOT TESTED: primer ciclo con mercado abierto (23/12, 11:36 ART): clave de Alpaca vigente, precalentamiento de las 19 (7 ciclos, de 11:36 a 12:06) y primera señal 620 aceptada por Telegram.
+- [ ] Vigilado (mismo chequeo). NOT TESTED: que cada una de las 19 reciba suficientes velas de Alpaca IEX.
 
 ## Datos útiles
 - Volumen normal con los umbrales actuales (24/09 al 12/10): 6 a 11 alertas tempranas y 2 a 9 confirmaciones por día.
